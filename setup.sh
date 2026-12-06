@@ -43,6 +43,7 @@ client -N flightdb2 -e "SELECT CONCAT('      ', (SELECT COUNT(*) FROM airports),
 
 echo "[4/4] Installing custom aggregates and running checks..."
 client < sql/10_aggregates.sql
+client < sql/50_oracle_mode.sql > /dev/null
 result=$(client -N < sql/30_check.sql)
 echo "$result" | grep -v '^PASS' | sed 's/^/      /'
 if echo "$result" | grep -q '^FAIL'; then

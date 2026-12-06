@@ -112,4 +112,65 @@ BEGIN
   END LOOP;
 END //
 
+-- ---------------------------------------------------------------------------
+-- percentile_of(x, p): the p-th percentile (0 <= p <= 1) of the non-NULL
+-- values of x, interpolated between neighbours the same way as the built-in
+-- PERCENTILE_CONT. percentile_of(x, 0.5) is the median.
+--
+-- Shows a custom aggregate with two arguments. Both are evaluated for every
+-- row, so p could in principle change from row to row; we require it to be
+-- the same in the whole group and raise an error otherwise.
+-- ---------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS percentile_of //
+CREATE AGGREGATE FUNCTION percentile_of(x DOUBLE, p DOUBLE) RETURNS DOUBLE
+BEGIN
+  DECLARE vals   LONGTEXT      DEFAULT '';
+  DECLARE buf    VARCHAR(4000) DEFAULT '';
+  DECLARE n      INT           DEFAULT 0;
+  DECLARE pct    DOUBLE;                    -- p of the first row
+  DECLARE pos    DOUBLE;                    -- 0-based position in sorted values
+  DECLARE lo     INT;
+  DECLARE lo_val DOUBLE;
+  DECLARE hi_val DOUBLE;
+
+  DECLARE CONTINUE HANDLER FOR NOT FOUND
+  BEGIN
+    IF n = 0 THEN
+      RETURN NULL;
+    END IF;
+    SET vals = CONCAT('[', SUBSTRING(CONCAT(vals, buf), 2), ']');
+    SET pos = pct * (n - 1);
+    SET lo  = FLOOR(pos);
+    -- the value at position lo and the one after it (the same one at the end)
+    SELECT MIN(v), MAX(v) INTO lo_val, hi_val
+      FROM (SELECT v
+              FROM JSON_TABLE(vals, '$[*]' COLUMNS (v DOUBLE PATH '$')) AS jt
+             ORDER BY v
+             LIMIT lo, 2) AS around;
+    RETURN lo_val + (pos - lo) * (hi_val - lo_val);
+  END;
+
+  LOOP
+    FETCH GROUP NEXT ROW;
+    IF pct IS NULL THEN
+      IF p IS NULL OR p < 0 OR p > 1 THEN
+        SIGNAL SQLSTATE '22003'
+          SET MESSAGE_TEXT = 'percentile_of: p must be between 0 and 1';
+      END IF;
+      SET pct = p;
+    ELSEIF NOT (p <=> pct) THEN
+      SIGNAL SQLSTATE '22023'
+        SET MESSAGE_TEXT = 'percentile_of: p must be the same for every row of a group';
+    END IF;
+    IF x IS NOT NULL THEN
+      SET buf = CONCAT(buf, ',', x);
+      SET n = n + 1;
+      IF CHAR_LENGTH(buf) > 500 THEN
+        SET vals = CONCAT(vals, buf);
+        SET buf = '';
+      END IF;
+    END IF;
+  END LOOP;
+END //
+
 DELIMITER ;

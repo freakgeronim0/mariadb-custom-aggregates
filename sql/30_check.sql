@@ -1,4 +1,4 @@
--- Correctness checks for median_of and mode_of.
+-- Correctness checks for median_of, mode_of, percentile_of and geomean_of.
 -- Run with:  mariadb flightdb2 < sql/30_check.sql
 -- Prints one PASS/FAIL line per check and a summary line at the end.
 --
@@ -42,6 +42,32 @@ SELECT 'airports: median_of = built-in MEDIAN() OVER, every country',
        COUNT(*) = (SELECT COUNT(*) FROM m_custom) AND SUM(ABS(c.m - b.m) < 1e-9) = COUNT(*)
   FROM m_custom c JOIN m_builtin b USING (g);
 
+-- percentile_of against the built-in PERCENTILE_CONT, for several p
+CREATE OR REPLACE TEMPORARY TABLE ps (p DOUBLE);
+INSERT INTO ps VALUES (0), (0.1), (0.25), (0.37), (0.5), (0.9), (1);
+
+CREATE OR REPLACE TEMPORARY TABLE p_custom AS
+  SELECT ps.p, a.country AS g, percentile_of(a.elevation, ps.p) AS v
+    FROM airports a CROSS JOIN ps
+   GROUP BY ps.p, a.country;
+
+CREATE OR REPLACE TEMPORARY TABLE p_builtin AS
+  SELECT DISTINCT ps.p, a.country AS g,
+         PERCENTILE_CONT(ps.p) WITHIN GROUP (ORDER BY a.elevation)
+           OVER (PARTITION BY ps.p, a.country) AS v
+    FROM airports a CROSS JOIN ps;
+
+INSERT INTO checks (name, ok)
+SELECT 'airports: percentile_of = built-in PERCENTILE_CONT, 7 values of p x every country',
+       COUNT(*) = (SELECT COUNT(*) FROM p_custom) AND SUM(ABS(c.v - b.v) < 1e-9) = COUNT(*)
+  FROM p_custom c JOIN p_builtin b USING (p, g);
+
+INSERT INTO checks (name, ok)
+SELECT 'airports: percentile_of(x, 0.5) = median_of(x), every country',
+       SUM(c.v <=> m.m) = COUNT(*)
+  FROM p_custom c JOIN m_custom m USING (g)
+ WHERE c.p = 0.5;
+
 -- ---------------------------------------------------------------------------
 -- 2. Real data, mode: hub airport per airline (547 groups)
 -- ---------------------------------------------------------------------------
@@ -73,6 +99,19 @@ INSERT INTO checks (name, ok)
 SELECT 'routes: mode_of = correlated-subquery mode, every airline',
        COUNT(*) = (SELECT COUNT(*) FROM h_custom) AND SUM(c.h <=> s.h) = COUNT(*)
   FROM h_custom c JOIN h_subq s USING (g);
+
+-- geomean_of (sql/50_oracle_mode.sql) against EXP(AVG(LN(x))), relative error
+CREATE OR REPLACE TEMPORARY TABLE airline_size AS
+  SELECT al.country, COUNT(*) AS routes
+    FROM routes r JOIN airlines al ON al.alid = r.alid
+   GROUP BY al.alid, al.country;
+
+INSERT INTO checks (name, ok)
+SELECT 'airlines: geomean_of = EXP(AVG(LN(x))), every country',
+       SUM(ABS(a.g - b.g) < 1e-9 * b.g) = COUNT(*) AND COUNT(*) > 100
+  FROM (SELECT country, geomean_of(routes) AS g FROM airline_size GROUP BY country) AS a
+  JOIN (SELECT country, EXP(AVG(LN(routes))) AS g FROM airline_size GROUP BY country) AS b
+ USING (country);
 
 -- ---------------------------------------------------------------------------
 -- 3. Synthetic numbers: every group size from 1 to 300, with NULLs,
