@@ -28,7 +28,7 @@ DELIMITER //
 -- not values, because one value can be long: a 255-character string can
 -- grow to ~1500 characters after JSON escaping, and the buffer (4000) always
 -- has room for one more value on top of 500.
--- See bench/README.md for the measured effect.
+-- See bench/results.md for the measured effect.
 -- ---------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS median_of //
 CREATE AGGREGATE FUNCTION median_of(x DOUBLE) RETURNS DOUBLE
