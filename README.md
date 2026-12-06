@@ -5,7 +5,7 @@ A project for area 2, "Custom aggregate functions in SQL" for the [MariaDB stude
 Team **Middle Ground**: Evgeny Khrupov (solo). Developed on MariaDB 13.1.2.
 
 SQL has no `GROUP BY` aggregate for the median, the mode or a percentile.
-MariaDB lets you write one in SQL with `CREATE AGGREGATE FUNCTION`. We wrote
+MariaDB lets you write one in SQL with `CREATE AGGREGATE FUNCTION`. I wrote
 four, ran them on real flight data next to the SQL they replace, and measured
 the cost.
 
@@ -100,7 +100,7 @@ the group is the `NO_DATA_FOUND` exception. The function keeps its
 `sql_mode`, so it is callable from default-mode sessions.
 
 A median needs every value of the group, and stored programs have no arrays.
-We tried three designs ([bench/variants.sql](bench/variants.sql)):
+I tried three designs ([bench/variants.sql](bench/variants.sql)):
 
 1. **JSON array**, `JSON_ARRAY_APPEND` per row: rewrites the whole array
    every row, O(n²).
@@ -124,7 +124,7 @@ commit `1608b8d`, schema unchanged:
 
 Real data because it is skewed (airlines average 123 routes, the median
 airline flies 34, Ryanair 2 484), so median and mode visibly differ from
-`AVG`, and group sizes vary, which storing aggregates are sensitive to. We
+`AVG`, and group sizes vary, which storing aggregates are sensitive to. I
 kept `country` as `TEXT`, as the dataset ships it, and measured the effect.
 Controlled runs use `bench_rows`: 100 000 formula-generated `DOUBLE` rows,
 grouped by 10, 100, 1 000 or 10 000.
@@ -240,7 +240,7 @@ first N airports):
 
 The windows are only 2x slower on `TEXT`; the `DISTINCT` after them grows
 much faster than the row count, and its temporary tables go to disk
-(`Created_tmp_disk_tables` 2 vs. 0). Our guess, not checked in the source:
+(`Created_tmp_disk_tables` 2 vs. 0). My guess, not checked in the source:
 with a BLOB/TEXT column, duplicates are removed by comparing rows instead of
 hashing. The built-in median cannot avoid that `DISTINCT`; `median_of` needs
 none.
@@ -274,7 +274,7 @@ group. A group's values are held in memory as text.
 subquery and built-in versions on every country and airline, synthetic groups
 of 1-300 rows with NULLs and negatives, empty and single-value groups, and
 strings with commas, quotes, backslashes, `A`, Cyrillic, ties and
-503 × 255-character values. Each bug we planted was caught:
+503 × 255-character values. Each bug I planted was caught:
 
 | Planted bug | Result |
 |---|---|
