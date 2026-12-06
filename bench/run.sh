@@ -74,6 +74,7 @@ section "Q1. Median airport elevation per country" \
 real_data q1 \
   "custom aggregate \`median_of\`:q1_custom.sql" \
   "built-in window \`MEDIAN() OVER\` + DISTINCT:q1_builtin_median.sql" \
+  "same, \`country\` cast from TEXT to VARCHAR first:q1_builtin_median_varchar.sql" \
   "\`ROW_NUMBER()\` workaround:q1_row_number.sql"
 
 section "Q2. Each airline's hub (most frequent departure airport)" \

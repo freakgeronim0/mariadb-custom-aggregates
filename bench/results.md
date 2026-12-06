@@ -1,6 +1,6 @@
 # Benchmark results
 
-MariaDB 13.1.2-MariaDB, MINGW64_NT-10.0-26200, 2026-12-06 11:12 UTC.
+MariaDB 13.1.2-MariaDB, MINGW64_NT-10.0-26200, 2026-12-06 13:14 UTC.
 Times are in milliseconds: the median of 7 runs, with the fastest and
 slowest run in brackets. Each run is timed inside the server, so the cost of
 starting the client is not included.
@@ -13,9 +13,10 @@ the ratios between rows are what matters.
 
 | Approach | Lines | Characters | Time, ms |
 |---|---:|---:|---:|
-| custom aggregate `median_of` | 5 | 110 | 50 (49-51) |
-| built-in window `MEDIAN() OVER` + DISTINCT | 5 | 155 | 164 (162-166) |
-| `ROW_NUMBER()` workaround | 11 | 343 | 32 (31-34) |
+| custom aggregate `median_of` | 5 | 110 | 61 (58-64) |
+| built-in window `MEDIAN() OVER` + DISTINCT | 5 | 155 | 177 (167-182) |
+| same, `country` cast from TEXT to VARCHAR first | 6 | 223 | 16 (16-19) |
+| `ROW_NUMBER()` workaround | 11 | 343 | 33 (32-35) |
 
 ## Q2. Each airline's hub (most frequent departure airport)
 
@@ -23,9 +24,9 @@ the ratios between rows are what matters.
 
 | Approach | Lines | Characters | Time, ms |
 |---|---:|---:|---:|
-| custom aggregate `mode_of` | 6 | 138 | 392 (385-399) |
-| `ROW_NUMBER()` workaround | 11 | 317 | 186 (182-188) |
-| correlated subquery | 11 | 239 | 136 (134-139) |
+| custom aggregate `mode_of` | 6 | 138 | 393 (379-476) |
+| `ROW_NUMBER()` workaround | 11 | 317 | 209 (184-239) |
+| correlated subquery | 11 | 239 | 140 (139-152) |
 
 ## Where the time of a custom aggregate goes
 
@@ -33,11 +34,11 @@ Minimal versions of Q1/Q2 (group key + one aggregate, no airline name), with oth
 
 | Aggregate | Q1 (median), ms | Q2 (mode), ms |
 |---|---:|---:|
-| built-in `COUNT` (reference) | 12 (11-12) | 13 (12-13) |
-| `noop_agg`: custom aggregate that only counts rows | 26 (25-28) | 67 (66-68) |
-| v1: `JSON_ARRAY_APPEND` per row | 142 (140-150) | 1466 (1439-1498) |
-| temporary table, as in the MariaDB docs example (`median_tmp`) | 124 (124-128) | — |
-| final: text buffer (`median_of` / `mode_of`) | 50 (49-53) | 237 (234-238) |
+| built-in `COUNT` (reference) | 12 (11-13) | 13 (12-13) |
+| `noop_agg`: custom aggregate that only counts rows | 28 (27-30) | 66 (64-70) |
+| v1: `JSON_ARRAY_APPEND` per row | 151 (143-178) | 1494 (1434-1552) |
+| temporary table, as in the MariaDB docs example (`median_tmp`) | 124 (120-124) | — |
+| final: text buffer (`median_of` / `mode_of`) | 49 (49-50) | 226 (222-241) |
 
 ## Group size: median of 100 000 synthetic rows, ms
 
@@ -45,10 +46,10 @@ Same rows split into groups of different sizes (table `bench_rows`).
 
 | Group size | Groups | `median_of` | v1 (JSON) | temp table (`median_tmp`) | `ROW_NUMBER()` | `MEDIAN() OVER` |
 |---:|---:|---:|---:|---:|---:|---:|
-| 10 | 10000 | 515 (514-517) | 485 (483-500) | 2705 (2566-3063) | 77 (69-79) | 75 (57-77) |
-| 100 | 1000 | 393 (382-432) | 678 (669-721) | 1079 (956-1136) | 70 (67-75) | 49 (48-51) |
-| 1000 | 100 | 372 (366-381) | 3772 (3704-3938) | 703 (698-751) | 72 (71-73) | 50 (49-53) |
-| 10000 | 10 | 412 (410-437) | skipped (quadratic) | 651 (646-666) | 74 (73-77) | 56 (53-61) |
+| 10 | 10000 | 483 (482-499) | 465 (452-486) | 2801 (2684-3057) | 78 (77-83) | 65 (64-78) |
+| 100 | 1000 | 374 (370-411) | 637 (633-689) | 972 (898-1041) | 73 (71-80) | 50 (49-52) |
+| 1000 | 100 | 371 (360-403) | 3639 (3520-3739) | 695 (666-746) | 70 (69-72) | 49 (49-50) |
+| 10000 | 10 | 421 (412-473) | skipped (quadratic) | 700 (674-733) | 73 (72-79) | 56 (54-60) |
 
 ## Streaming vs. storing: 100 000 synthetic rows in groups of 1 000, ms
 
@@ -56,7 +57,7 @@ Same rows split into groups of different sizes (table `bench_rows`).
 
 | Query | Time, ms |
 |---|---:|
-| built-in: `EXP(AVG(LN(v)))` | 17 (16-17) |
-| `noop_agg(v)`: custom aggregate that only counts rows | 93 (91-98) |
-| `geomean_of(v)`: streaming custom aggregate | 163 (161-165) |
-| `median_of(v)`: custom aggregate that stores the values | 380 (367-425) |
+| built-in: `EXP(AVG(LN(v)))` | 16 (15-18) |
+| `noop_agg(v)`: custom aggregate that only counts rows | 89 (87-93) |
+| `geomean_of(v)`: streaming custom aggregate | 154 (152-161) |
+| `median_of(v)`: custom aggregate that stores the values | 369 (357-386) |
