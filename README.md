@@ -21,11 +21,12 @@ the cost.
 - Custom aggregates cannot be window functions, take `DISTINCT`, or be called
   directly in `HAVING`.
 - The built-in `MEDIAN() OVER` is 11x slower when the grouping column is
-  `TEXT` instead of `VARCHAR`, because of the `DISTINCT` it needs.
+  `TEXT` instead of `VARCHAR`: the `DISTINCT` it needs falls back to a
+  row-by-row duplicate scan for BLOB columns, as the server source shows.
 
 ## Run it
 
-Needs MariaDB 10.3.3+, `git` and `bash` (Git Bash on Windows), with
+Needs MariaDB 10.6+ (for `JSON_TABLE`), `git` and `bash` (Git Bash on Windows), with
 `local_infile` enabled on the server (the default).
 
 ```sh
@@ -239,11 +240,14 @@ first N airports):
 | 7 698 | 36 | 172 | 17 |
 
 The windows are only 2x slower on `TEXT`; the `DISTINCT` after them grows
-much faster than the row count, and its temporary tables go to disk
-(`Created_tmp_disk_tables` 2 vs. 0). My guess, not checked in the source:
-with a BLOB/TEXT column, duplicates are removed by comparing rows instead of
-hashing. The built-in median cannot avoid that `DISTINCT`; `median_of` needs
-none.
+much faster than the row count. The server source explains why
+([`JOIN_TAB::remove_duplicates`](https://github.com/MariaDB/server/blob/mariadb-13.1.2/sql/sql_select.cc#L28805),
+13.1.2): duplicates are removed with a hash index only if the temporary table
+is in memory or has no BLOB fields. A `TEXT` column is a BLOB, so the table
+goes to disk (`Created_tmp_disk_tables` 2 vs. 0) and `remove_dup_with_compare`
+runs instead: for each distinct row it reads the rest of the table and deletes
+the matches, about rows × groups comparisons. The built-in median cannot
+avoid that `DISTINCT`; `median_of` needs none.
 
 ## Limits
 

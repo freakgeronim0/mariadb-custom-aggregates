@@ -4,7 +4,7 @@
 # Usage:   bench/run.sh [RUNS]          (default RUNS=7)
 # Needs:   the flightdb2 database with the aggregates installed (./setup.sh).
 # Env:     MARIADB  client command, default "mariadb"
-#                   (e.g. MARIADB="mariadb -u root -p<password>")
+#                   (e.g. MARIADB="mariadb -u root -p")
 #
 # Every query runs RUNS times inside one client session. The time of each run
 # is measured by the server itself (NOW(6) before and after), so the cost of
